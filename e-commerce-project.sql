@@ -1064,6 +1064,9 @@ FROM master
 GROUP BY 1
 ORDER BY 2 DESC;
 
+SELECT SUM(price + freight_value) FROM master 
+WHERE order_status ='delivered';
+
 /*
 1' Total Realized Revenue by State
 "SP"	5067633 RIAL
@@ -1110,7 +1113,7 @@ ORDER BY 2 DESC;
 | 5    | 368c6c730842d78016ad823897a372db |     388 |   21057 |
 
 
-	
+8. 15,419,773 RIAL were paid by customers as total_bill when the order is delivered.	
 */
 ---# Chronological Revenue Analysis (Year-Month Breakdown)
 SELECT DATE_PART('YEAR',order_purchase_timestamp), 
@@ -1242,4 +1245,144 @@ GROWTH ---
 
 */
 
-SELECT *  FROM MASTER LIMIT 5;
+--#-Transactions----
+SELECT COUNT(DISTINCT(order_id)) FROM transactions;
+SELECT COUNT(order_id) FROM order_details ;
+
+DROP VIEW IF EXISTS payment;
+CREATE VIEW payment AS
+(SELECT o.order_id,
+	   o.customer_id,
+	   o.order_status,
+	   o.order_purchase_timestamp,
+	   t.payment_type,
+	   t.payment_installments,
+	   t.payment_value
+FROM order_details o  
+LEFT JOIN transactions t
+ON o.order_id = t.order_id);
+
+SELECT * FROM payment LIMIT 5;
+
+SELECT 
+    payment_type,
+    ROUND(SUM(payment_value)) AS total_value,
+    ROUND(
+        (SUM(payment_value) * 100
+        / SUM(SUM(payment_value)) OVER ())::NUMERIC,2 ) AS percentage
+FROM payment
+WHERE order_status = 'delivered' AND payment_value IS NOT NULL
+GROUP BY 1
+ORDER BY 2 DESC;
+------
+SELECT 
+    payment_installments,    
+    ROUND(SUM(payment_value)) AS total_value,
+    ROUND(
+        ( SUM(payment_value) * 100.0 
+            / SUM(SUM(payment_value)) OVER ()
+        )::NUMERIC, 
+        2) AS percentage_value,
+ ROUND((COUNT(payment_installments) * 100.0 
+            / SUM(COUNT(payment_installments)) OVER ())::NUMERIC,2) AS percentage_count
+FROM payment
+WHERE order_status = 'deliverd' 
+  AND payment_value IS NOT NULL
+GROUP BY 1
+ORDER BY 2 DESC;
+---
+
+
+/*
+# FILTER : WHEN THE ORDER IS DELIVERED
+1. Most of payments were made via 
+Credit card > boleto (regional payment) > voucher > debit_card
+"credit_card"		12101095 RIAL		 78.46%
+"boleto"			2769933 RIAL	     17.96%
+"voucher"			343013 RIAL			 2.22%
+"debit_card"		208421 RIAL			 1.35%
+
+2. Most of payment (36%) was made in a single installments 
+Whereas second favorite installment type is 10 installments where 
+the 13.71% of the total payment happens.
+| Payment Installments | Total Value | % of Value | % of Count |
+| -------------------- | ----------: | ---------: | ---------: |
+| 1                    |   5,688,328 |     36.88% |     50.55% |
+| 10                   |   2,114,268 |     13.71% |      5.11% |
+| 2                    |   1,528,582 |      9.91% |     11.98% |
+| 3                    |   1,443,288 |      9.36% |     10.09% |
+| 8                    |   1,266,802 |      8.21% |      4.10% |
+
+Single installment dominates usage (50%+) but contributes ~37% revenue,
+Higher installments (like 10) have low usage but high value contribution
+fewer users → bigger transactions
+*/
+
+-- FILTER: canceled
+/*
+installments where payment was canceled most of them was done by credit card : 54.53% 
+*/
+DROP VIEW IF EXISTS reivew_v;
+CREATE VIEW review_v AS
+(SELECT o.order_id,
+	   o.order_status,
+	   r.review_score,
+	   r.review_comment_message,
+	   r.review_creation_date,
+	   r.review_answer_timestamp
+FROM order_details o 
+LEFT JOIN reviews r
+ON o.order_id = r.order_id
+LEFT JOIN ;
+	   
+SELECT ,order_status,ROUND(AVG(review_score),2) FROM review_v 
+GROUP BY 1
+ORDER BY 2 DESC
+
+SELECT * FROM review_v LIMIT 5;
+
+/*
+FOR the deliverd order average rating was 4.16 
+and FOR the canceled order it was 1.81
+*/
+
+
+SELECT * FROM payment limit 5;
+SELECT * FROM review_v limit 5;
+SELECT *  FROM master LIMIT 5;
+SELECT * FROM customers LIMIT 5;
+SELECT * FROM products LIMIT 5;
+SELECT * FROM orders LIMIT 5;
+SELECT * FROM order_details LIMIT 5;
+SELECT * FROM transactions LIMIT 5;
+SELECT * FROM sellers LIMIT 5;
+SELECT * FROM reviews LIMIT 5;    
+
+--==========================================================================================================
+/*
+INSIGHTS :
+1. The business is not evenly distributed — it relies heavily on urban purchasing power.
+			Top cities: Sao Paulo, Rio de Janeiro, Belo Horizonte, Brasilia
+			Top state: SP (Sao Paulo) dominates both customer count and revenue
+
+2. Pricing is not driven by product metadata, but rather by category, brand positioning, and demand.
+
+3. Customers prefer low-risk, single-product purchases, suggesting cautious buying behavior.
+			Most orders contain only 1 item (~86,000+),
+			Multi-item orders are rare
+			
+4. Most users prefer simple payments ,but high-value transactions use installments, 
+indicating credit-driven purchasing for expensive items
+
+5. Marketplace follows a power-law distribution:
+			Few dominant sellers and many low-activity sellers
+
+6. Revenue is highly skewed, with a few categories generating most of the income.
+
+7. Logistics efficiency varies heavily by region and category, indicating infrastructure limitations.
+
+8. Customer satisfaction is strongly tied to successful delivery. Failed orders drastically reduce ratings.
+
+--============================================================================================================
+*/
+--+++++++++++++++ THANK YOU FOR VISITING IT++++++++++++++++--
